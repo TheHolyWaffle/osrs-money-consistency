@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Luck-Adjusted GP/hr</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Archivo+Narrow:wght@500;600;700&display=swap">
+<style>
+/* Layout: control strip over one wide sortable ledger; rows expand into their drop table. */
+:root {
+  --bg: #16130f;
+  --panel: #201c16;
+  --line: #3a332a;
+  --fg: #e9e2d6;
+  --muted: #a39887;
+  --accent: #d9a441;
+  --stack-yellow: #f2d64b;
+  --stack-white: #f4f1ea;
+  --stack-green: #5fd57a;
+  --bad: #e0705c;
+  --sans: "Archivo", system-ui, sans-serif;
+  --narrow: "Archivo Narrow", "Archivo", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 var(--sans); }
+.wrap { max-width: 1280px; margin: 0 auto; padding-block: 28px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 20px; }
+h1 { font: 700 28px/1.15 var(--narrow); margin: 0; text-wrap: balance; letter-spacing: .01em; }
+header { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; justify-content: space-between; }
+header p { margin: 4px 0 0; color: var(--muted); max-width: 70ch; }
+.refresh { display: grid; gap: 6px; justify-items: end; min-width: 0; }
+.refresh-row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: end; }
+.stamp { color: var(--muted); font-size: 12px; }
+button, select, input[type=text], input[type=search] { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; }
+input[type=text] { width: 300px; max-width: 100%; }
+button.primary { background: var(--accent); color: #1b1408; border-color: var(--accent); font-weight: 600; cursor: pointer; }
+button.primary:disabled { opacity: .6; cursor: progress; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.progress { width: 300px; max-width: 100%; height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.progress > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+.status { font-size: 12px; color: var(--muted); max-width: 300px; text-align: right; }
+.status.err { color: var(--bad); }
+
+.filters { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; padding: 10px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+.filters label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.filters .group { display: inline-flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.filters .lbl { font: 600 11px var(--narrow); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.count { margin-left: auto; color: var(--muted); font-size: 12px; }
+
+.table-box { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; }
+table { border-collapse: collapse; width: 100%; min-width: 980px; font-variant-numeric: tabular-nums; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+th { font: 600 11px/1.3 var(--narrow); text-transform: uppercase; letter-spacing: .07em; color: var(--muted); background: var(--panel); position: sticky; top: 0; cursor: pointer; user-select: none; vertical-align: bottom; }
+th small { display: block; text-transform: none; letter-spacing: 0; font: 400 11px var(--sans); color: var(--muted); opacity: .8; }
+th[aria-sort] { color: var(--accent); }
+th.left, td.left { text-align: left; }
+tbody tr.method { cursor: pointer; }
+tbody tr.method:hover { background: #241f18; }
+td.name { white-space: normal; min-width: 240px; }
+td.name a { color: var(--fg); text-decoration: none; }
+td.name a:hover { text-decoration: underline; }
+.tags { display: inline-flex; gap: 4px; margin-left: 6px; vertical-align: 1px; }
+.tag { font: 600 10px/1 var(--narrow); letter-spacing: .06em; text-transform: uppercase; padding: 3px 5px; border-radius: 3px; border: 1px solid var(--line); color: var(--muted); }
+.tag.wild { border-color: #7a3b2f; color: var(--bad); }
+.tag.warn { border-color: #6b5a3c; color: var(--accent); cursor: help; }
+#search { width: 200px; max-width: 100%; }
+.tag.nv { border-color: var(--muted); color: var(--fg); }
+.tag.hi { border-color: #5a4a7a; color: #b9a6e8; cursor: help; }
+td.inputs > span { color: var(--fg); }
+td.inputs small { display: block; font-size: 11px; color: var(--muted); }
+td.inputs.high small { color: #b9a6e8; }
+tr.is-nv > td { opacity: .45; }
+tr.is-nv > td:last-child { opacity: 1; }
+button.viable { font-size: 12px; padding: 3px 8px; color: var(--muted); background: transparent; cursor: pointer; }
+button.viable:hover { color: var(--fg); border-color: var(--muted); }
+.gp-y { color: var(--stack-yellow); } .gp-w { color: var(--stack-white); } .gp-g { color: var(--stack-green); } .gp-neg { color: var(--bad); }
+.rank { color: var(--muted); width: 32px; }
+.luck { display: inline-flex; gap: 6px; align-items: center; justify-content: end; }
+.luck i { display: inline-block; width: 48px; height: 6px; border-radius: 3px; background: var(--line); position: relative; overflow: hidden; }
+.luck i b { position: absolute; inset: 0 auto 0 0; background: var(--accent); }
+td.range { width: 220px; padding-inline: 14px; }
+.rbar { position: relative; height: 14px; }
+.rbar .track { position: absolute; top: 6px; left: 0; right: 0; height: 2px; background: var(--line); }
+.rbar .span { position: absolute; top: 4px; height: 6px; background: #6b5a3c; border-radius: 3px; }
+.rbar .p10 { position: absolute; top: 1px; width: 3px; height: 12px; background: var(--accent); border-radius: 1px; }
+.rbar .ev { position: absolute; top: 0; width: 2px; height: 14px; background: var(--stack-white); opacity: .7; }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+
+tr.detail td { background: #1b1813; text-align: left; white-space: normal; padding: 12px 16px 16px 52px; }
+.drops { border-collapse: collapse; min-width: 0; width: auto; }
+.drops td, .drops th { border: 0; padding: 3px 12px 3px 0; position: static; background: none; cursor: default; }
+.drops th { text-align: right; }
+.drops .left { text-align: left; }
+.chip { font: 600 10px var(--narrow); letter-spacing: .06em; text-transform: uppercase; padding: 2px 6px; border-radius: 3px; }
+.chip.rare { background: #4a3517; color: var(--accent); }
+.chip.fixed { background: #1f3a26; color: var(--stack-green); }
+.chip.common { background: #2b2620; color: var(--muted); }
+
+section.notes { color: var(--muted); max-width: 80ch; display: grid; gap: 8px; }
+section.notes h2 { font: 700 16px var(--narrow); color: var(--fg); margin: 8px 0 0; letter-spacing: .02em; }
+section.notes p { margin: 0; }
+section.notes b { color: var(--fg); font-weight: 600; }
+.empty { padding: 40px; text-align: center; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .progress > i { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Luck-adjusted GP/hr</h1>
+      <p>Every OSRS wiki money making guide, re-ranked by what a run of bad luck still pays instead of the wiki's expected value. Each drop is simulated at the guide's own per-hour rate.</p>
+    </div>
+    <div class="refresh">
+      <div class="refresh-row local-only">
+        <input type="text" id="until" placeholder="All methods" aria-label="Last method to include" title="Leave empty to analyse every method, or type a method name to stop the hourly table there">
+        <button class="primary" id="regen">Regenerate data</button>
+      </div>
+      <div class="progress" hidden id="progress"><i></i></div>
+      <div class="status" id="status"></div>
+      <div class="stamp" id="stamp"></div>
+    </div>
+  </header>
+
+  <div class="filters">
+    <input type="search" id="search" placeholder="Search methods" aria-label="Search methods">
+    <label><input type="checkbox" id="hide-wild"> Hide Wilderness methods</label>
+    <label title="Methods you marked as not viable are hidden unless this is ticked"><input type="checkbox" id="show-nonviable"> <span>Show not viable (<span id="nonviable-count">0</span>)</span></label>
+    <div class="group"><span class="lbl">Type</span>
+      <label><input type="checkbox" class="type" value="Combat" checked> Combat</label>
+      <label><input type="checkbox" class="type" value="Skilling" checked> Skilling</label>
+      <label><input type="checkbox" class="type" value="Processing" checked> Processing</label>
+      <label><input type="checkbox" class="type" value="Collecting" checked> Collecting</label>
+      <label><input type="checkbox" class="type" value="Other" checked> Other</label>
+    </div>
+    <div class="group"><span class="lbl">Skill</span>
+      <select id="skill" aria-label="Skill"><option value="">All skills</option></select>
+    </div>
+    <div class="group"><span class="lbl">Section</span>
+      <label><input type="checkbox" class="section" value="Hourly" checked> Hourly</label>
+      <label><input type="checkbox" class="section" value="Untradeable supplies" checked> Untradeable supplies</label>
+      <label><input type="checkbox" class="section" value="Recurring" checked> Recurring</label>
+    </div>
+    <div class="group"><span class="lbl">Access</span>
+      <select id="members" aria-label="Membership">
+        <option value="all">Members &amp; F2P</option>
+        <option value="members">Members only</option>
+        <option value="f2p">Free-to-play only</option>
+      </select>
+    </div>
+    <div class="group"><span class="lbl">Min wiki EV</span>
+      <select id="min-ev" aria-label="Minimum wiki EV">
+        <option value="-Infinity">Any</option>
+        <option value="0">Profitable</option>
+        <option value="500000">500K</option>
+        <option value="1000000">1M</option>
+        <option value="2000000">2M</option>
+        <option value="3000000">3M</option>
+      </select>
+    </div>
+    <div class="group"><span class="lbl">Inputs vs output</span>
+      <select id="max-input" aria-label="Maximum input cost as a share of output" title="Supply cost as a share of the gross output value">
+        <option value="Infinity">Any</option>
+        <option value="0.9">Under 90%</option>
+        <option value="0.8">Under 80%</option>
+        <option value="0.5">Under 50%</option>
+        <option value="0.25">Under 25%</option>
+      </select>
+    </div>
+    <div class="group"><span class="lbl">Session length</span>
+      <select id="horizon" aria-label="Session length"></select>
+    </div>
+    <span class="count" id="count"></span>
+  </div>
+
+  <div class="legend">
+    <span><i class="sw" style="background:var(--accent)"></i>Bad luck (10th percentile)</span>
+    <span><i class="sw" style="background:#6b5a3c"></i>Bad luck to typical (median)</span>
+    <span><i class="sw" style="background:var(--stack-white);opacity:.7;width:2px"></i>Wiki expected value</span>
+  </div>
+
+  <div class="table-box">
+    <table>
+      <thead><tr id="head"></tr></thead>
+      <tbody id="body"><tr><td class="empty" colspan="10">Loading…</td></tr></tbody>
+    </table>
+  </div>
+
+  <section class="notes">
+    <h2>How to read this</h2>
+    <p><b>Wiki EV</b> is the guide's profit per hour. <b>No-luck floor</b> counts only outputs you get at least once per hour on average, minus supplies. <b>Luck share</b> is how much of the gross loot comes from rarer items.</p>
+    <p><b>Bad luck</b> and <b>Typical</b> are the 10th percentile and median gp/hr over a session of the chosen length, from 200,000 simulated sessions. In 9 of 10 sessions you earn at least the bad-luck figure. <b>Hours to ±10%</b> is roughly how long you must play before your real average usually lands within 10% of the wiki EV.</p>
+    <p>Outputs that drop at least once per kill or action are treated as guaranteed. Rarer outputs are modelled as independent Poisson drops per unit, which slightly understates the swing of rare stacked drops. <b>Inputs</b> is the supply cost per hour and its share of the gross output value. Methods at 80% or more are tagged <b>High input</b>: at 96% (aether runes) a 1% price move changes profit by about 24%, you need that much gold up front every hour, and GE buy limits may cap the rate. Wilderness figures ignore the risk of being killed.</p>
+    <p><b>Recurring</b> methods (farming runs, brewing and so on) are scaled to gp per hour of active play, the same as the wiki's effective profit. You can't play them back to back, so a "10 hour session" there means 10 hours spread over many runs. <b>Not viable</b> hides a method for you (missing requirements, gear, or just not for you). <span class="local-only">Your marks and filters are saved in <code>data/prefs.json</code> and kept when you regenerate the data.</span><span class="static-only" hidden>Your marks and filters are remembered in this browser only.</span> Data comes from the <a href="https://oldschool.runescape.wiki/w/Money_making_guide" target="_blank" rel="noopener">Old School RuneScape Wiki money making guide</a> and its prices at the time shown above. <b>List differs</b> marks rows where the main guide list shows a different profit than the guide page. This table uses the guide page.</p>
+  </section>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const HORIZON_LABELS = { 1: "1 hour", 10: "10 hours", 50: "50 hours" };
+const DEFAULT_PREFS = {
+  sort: { key: "p10", dir: -1 },
+  search: "",
+  hideWild: false,
+  types: ["Combat", "Skilling", "Processing", "Collecting", "Other"],
+  sections: ["Hourly", "Untradeable supplies", "Recurring"],
+  members: "all",
+  minEv: "-Infinity",
+  maxInput: "Infinity",
+  skill: "",
+  horizon: "10",
+  showNonViable: false,
+  nonViable: {},
+};
+
+let data = null;
+let prefs = structuredClone(DEFAULT_PREFS);
+let open = new Set();
+let saveTimer = null;
+
+const COLS = [
+  { key: "rank", label: "#", cls: "rank", sortable: false },
+  { key: "name", label: "Method", cls: "left name" },
+  { key: "ev", label: "Wiki EV", sub: "gp/hr" },
+  { key: "floor", label: "No-luck floor", sub: "gp/hr" },
+  { key: "luck_share", label: "Luck share", sub: "of gross loot" },
+  { key: "p10", label: "Bad luck", sub: "P10 gp/hr" },
+  { key: "p50", label: "Typical", sub: "median gp/hr" },
+  { key: "range", label: "Spread", sub: "P10 → median · EV", cls: "left", sortable: false },
+  { key: "hours_to_10pct", label: "Hours to ±10%" },
+  { key: "input_share", label: "Inputs", sub: "gp/hr · % of output" },
+  { key: "viable", label: "", sortable: false },
+];
+
+function gp(v) {
+  if (v == null || Number.isNaN(v)) return "–";
+  const a = Math.abs(v);
+  const txt = a >= 1e9 ? (v / 1e9).toFixed(2) + "B" : a >= 1e6 ? (v / 1e6).toFixed(2) + "M" : a >= 1e3 ? (v / 1e3).toFixed(1) + "K" : Math.round(v).toString();
+  // OSRS coin stack colours: yellow < 100K, white < 10M, green from 10M.
+  const cls = v < 0 ? "gp-neg" : a >= 1e7 ? "gp-g" : a >= 1e5 ? "gp-w" : "gp-y";
+  return `<span class="${cls}">${txt}</span>`;
+}
+const qty = (q) => q >= 100 ? Math.round(q).toLocaleString() : q >= 1 ? q.toFixed(2) : q.toFixed(3);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const TYPES = ["Combat", "Skilling", "Processing", "Collecting"];
+const typeOf = (m) => TYPES.find((t) => m.category.startsWith(t)) || "Other";
+const isNonViable = (m) => Object.hasOwn(prefs.nonViable, m.page);
+const SKILLS = ["Agility", "Construction", "Cooking", "Crafting", "Farming", "Firemaking", "Fishing", "Fletching", "Herblore", "Hunter", "Magic", "Mining", "Prayer", "Runecraft", "Sailing", "Slayer", "Smithing", "Thieving", "Woodcutting"];
+// Categories look like "Skilling/Sailing", "Skilling/Fishing, Hunter", "Processing/Magic", "Farming (Herb)" or "Cooking (Brewing)".
+function skillsOf(m) {
+  return SKILLS.filter((s) => new RegExp(`(^|[/, ])${s}\\b`).test(m.category));
+}
+const HIGH_INPUT = 0.8;
+// Supply cost per gp of gross output; methods with no output value count as all input.
+const inputShare = (m) => m.gross > 0 ? m.inputs / m.gross : m.inputs > 0 ? Infinity : 0;
+
+function highInputNote(m, share) {
+  const capital = `You need ${(m.inputs / 1e6).toFixed(1)}M of supplies per hour.`;
+  if (!(share < 1)) return `Supplies cost more than the output is worth. ${capital}`;
+  return `Supplies cost ${Math.round(share * 100)}% of the output value, so a 1% rise in supply prices cuts profit by about ${Math.round(share / (1 - share))}%. ${capital}`;
+}
+
+function value(m, key, h) {
+  if (key === "p10") return m[`p10_${h}h`];
+  if (key === "p50") return m[`p50_${h}h`];
+  if (key === "input_share") return inputShare(m);
+  return m[key];
+}
+
+// Set by `mmg-export`: the page then runs without the local server and keeps prefs in browser storage.
+const STATIC = window.MMG_STATIC || null;
+const PREFS_KEY = "mmg.prefs";
+
+function savePrefs() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    if (STATIC) {
+      try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch {}
+      return;
+    }
+    try {
+      const res = await fetch("/api/prefs", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(prefs) });
+      if (!res.ok) throw new Error(res.status);
+    } catch {
+      $("#status").className = "status err";
+      $("#status").textContent = "Couldn't save your filters. Is mmg-serve still running?";
+    }
+  }, 300);
+}
+
+function readControls() {
+  prefs.search = $("#search").value;
+  prefs.hideWild = $("#hide-wild").checked;
+  prefs.types = [...document.querySelectorAll(".type:checked")].map((x) => x.value);
+  prefs.sections = [...document.querySelectorAll(".section:checked")].map((x) => x.value);
+  prefs.members = $("#members").value;
+  prefs.minEv = $("#min-ev").value;
+  prefs.maxInput = $("#max-input").value;
+  prefs.skill = $("#skill").value;
+  prefs.horizon = $("#horizon").value || prefs.horizon;
+  prefs.showNonViable = $("#show-nonviable").checked;
+}
+
+function applyControls() {
+  $("#search").value = prefs.search;
+  $("#hide-wild").checked = prefs.hideWild;
+  for (const el of document.querySelectorAll(".type")) el.checked = prefs.types.includes(el.value);
+  for (const el of document.querySelectorAll(".section")) el.checked = prefs.sections.includes(el.value);
+  $("#members").value = prefs.members;
+  $("#min-ev").value = prefs.minEv;
+  $("#max-input").value = prefs.maxInput;
+  $("#show-nonviable").checked = prefs.showNonViable;
+}
+
+function visible() {
+  const types = new Set(prefs.types);
+  const sections = new Set(prefs.sections);
+  const minEv = Number(prefs.minEv);
+  const maxInput = Number(prefs.maxInput);
+  const q = prefs.search.trim().toLowerCase();
+  return data.methods.filter((m) => !m.error
+    && (prefs.showNonViable || !isNonViable(m))
+    && types.has(typeOf(m))
+    && sections.has(m.section || "Hourly")
+    && !(prefs.hideWild && m.wilderness)
+    && (prefs.members === "all" || (prefs.members === "members") === m.members)
+    && m.ev >= minEv
+    && inputShare(m) < maxInput
+    && (!prefs.skill || skillsOf(m).includes(prefs.skill))
+    && (!q || m.name.toLowerCase().includes(q)));
+}
+
+function renderHead() {
+  const { sort } = prefs;
+  $("#head").innerHTML = COLS.map((c) => {
+    const s = sort.key === c.key ? ` aria-sort="${sort.dir < 0 ? "descending" : "ascending"}"` : "";
+    const arrow = sort.key === c.key ? (sort.dir < 0 ? " ▾" : " ▴") : "";
+    return `<th class="${c.cls || ""}" data-key="${c.key}"${c.sortable === false ? "" : ` tabindex="0"`}${s}>${c.label}${arrow}${c.sub ? `<small>${c.sub}</small>` : ""}</th>`;
+  }).join("");
+}
+
+function render() {
+  if (!data) return;
+  const h = prefs.horizon;
+  const { sort } = prefs;
+  const rows = visible();
+  rows.sort((a, b) => {
+    if (sort.key === "name") return sort.dir * a.name.localeCompare(b.name);
+    const av = value(a, sort.key, h), bv = value(b, sort.key, h);
+    return sort.dir * ((av ?? -Infinity) - (bv ?? -Infinity));
+  });
+  const errors = data.methods.filter((m) => m.error).length;
+  const nv = data.methods.filter(isNonViable).length;
+  $("#nonviable-count").textContent = nv;
+  $("#count").textContent = `${rows.length} of ${data.methods.length} methods` + (errors ? ` · ${errors} failed to parse` : "");
+  renderHead();
+  if (!rows.length) { $("#body").innerHTML = `<tr><td class="empty" colspan="${COLS.length}">No methods match these filters.</td></tr>`; return; }
+
+  const hi = Math.max(...rows.map((m) => Math.max(m.ev, m[`p50_${h}h`])));
+  const lo = Math.min(0, ...rows.map((m) => m[`p10_${h}h`]));
+  const x = (v) => ((v - lo) / (hi - lo)) * 100;
+
+  $("#body").innerHTML = rows.map((m, i) => {
+    const p10 = m[`p10_${h}h`], p50 = m[`p50_${h}h`];
+    const a = Math.min(p10, p50), b = Math.max(p10, p50);
+    const nonViable = isNonViable(m);
+    const share = inputShare(m);
+    const tags = (nonViable ? `<span class="tag nv">Not viable</span>` : "")
+      + (share >= HIGH_INPUT ? `<span class="tag hi" title="${highInputNote(m, share)}">High input</span>` : "")
+      + (m.wilderness ? `<span class="tag wild">Wildy</span>` : "")
+      + (typeOf(m) !== "Combat" ? `<span class="tag">${typeOf(m)}</span>` : "")
+      + (m.section && m.section !== "Hourly" ? `<span class="tag">${m.section === "Recurring" ? "Recurring" : "Untradeable"}</span>` : "")
+      + (!m.members ? `<span class="tag">F2P</span>` : "")
+      + (m.mismatch ? `<span class="tag warn" title="The main list says ${(m.listed_gphr / 1e6).toFixed(2)}M/hr; the guide page itself works out to ${(m.ev / 1e6).toFixed(2)}M/hr. This table uses the guide page.">List differs</span>` : "");
+    const main = `<tr class="method${nonViable ? " is-nv" : ""}" data-page="${esc(m.page)}" aria-expanded="${open.has(m.page)}">
+      <td class="rank">${i + 1}</td>
+      <td class="left name"><a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.name)}</a><span class="tags">${tags}</span></td>
+      <td>${gp(m.ev)}</td>
+      <td>${gp(m.floor)}</td>
+      <td><span class="luck">${Math.round(m.luck_share * 100)}%<i><b style="width:${m.luck_share * 100}%"></b></i></span></td>
+      <td>${gp(p10)}</td>
+      <td>${gp(p50)}</td>
+      <td class="range"><div class="rbar" title="P10 ${(p10 / 1e6).toFixed(2)}M · median ${(p50 / 1e6).toFixed(2)}M · EV ${(m.ev / 1e6).toFixed(2)}M">
+        <div class="track"></div>
+        <div class="span" style="left:${x(a)}%;width:${Math.max(x(b) - x(a), 0.5)}%"></div>
+        <div class="ev" style="left:calc(${x(m.ev)}% - 1px)"></div>
+        <div class="p10" style="left:calc(${x(p10)}% - 1.5px)"></div>
+      </div></td>
+      <td>${m.hours_to_10pct == null ? "–" : m.hours_to_10pct < 1 ? "&lt;1" : Math.round(m.hours_to_10pct).toLocaleString()}</td>
+      <td class="inputs${share >= HIGH_INPUT ? " high" : ""}">${gp(m.inputs)}<small>${Number.isFinite(share) ? Math.round(share * 100) + "%" : "–"}</small></td>
+      <td><button class="viable" type="button" title="${nonViable ? "Show this method again" : "Mark as not viable for you and hide it"}">${nonViable ? "Restore" : "Not viable"}</button></td>
+    </tr>`;
+    return main + (open.has(m.page) ? detail(m) : "");
+  }).join("");
+}
+
+function detail(m) {
+  const rows = m.drops.slice(0, 15).map((d) => {
+    const chip = !d.random ? `<span class="chip fixed">every kill</span>` : d.rare ? `<span class="chip rare">luck</span>` : `<span class="chip common">common</span>`;
+    return `<tr><td class="left">${esc(d.name)}</td><td>${qty(d.qty_hr)}/hr</td><td>× ${gp(d.unit)}</td><td>${gp(d.value_hr)}/hr</td><td class="left">${chip}</td></tr>`;
+  }).join("");
+  const total = m.drops_total ?? m.drops.length;
+  const more = total > 15 ? `<p class="stamp">+ ${total - 15} smaller outputs</p>` : "";
+  const marked = prefs.nonViable[m.page];
+  const nvNote = marked ? `<p class="stamp">Marked not viable on ${new Date(marked.at).toLocaleDateString()}</p>` : "";
+  return `<tr class="detail"><td colspan="${COLS.length}">
+    <table class="drops"><thead><tr><th class="left">Output</th><th>Rate</th><th>Unit</th><th>Value</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+    ${more}<p class="stamp">Supplies ${gp(m.inputs)}/hr · ${esc(m.category)} · ${esc(m.intensity)} intensity</p>${nvNote}
+  </td></tr>`;
+}
+
+async function load() {
+  data = STATIC || await (await fetch("/api/results")).json();
+  if (!data.methods.length) {
+    $("#body").innerHTML = `<tr><td class="empty" colspan="${COLS.length}">No data yet. Press Regenerate data to fetch the wiki.</td></tr>`;
+    $("#stamp").textContent = "";
+    return;
+  }
+  const hs = (data.horizons || [1, 10, 50]).map(String);
+  if (!hs.includes(prefs.horizon)) prefs.horizon = hs.includes("10") ? "10" : hs[0];
+  $("#horizon").innerHTML = hs.map((v) => `<option value="${v}"${v === prefs.horizon ? " selected" : ""}>${HORIZON_LABELS[v] || v + " hours"}</option>`).join("");
+  if (!$("#until").value) $("#until").value = data.until || "";
+  const skillCounts = {};
+  for (const m of data.methods) for (const s of skillsOf(m)) skillCounts[s] = (skillCounts[s] || 0) + 1;
+  $("#skill").innerHTML = `<option value="">All skills</option>`
+    + SKILLS.filter((s) => skillCounts[s]).map((s) => `<option value="${s}">${s} (${skillCounts[s]})</option>`).join("");
+  $("#skill").value = skillCounts[prefs.skill] ? prefs.skill : "";
+  const failed = data.methods.filter((m) => m.error);
+  $("#count").title = failed.map((m) => `${m.name}: ${m.error}`).join("\n");
+  $("#stamp").textContent = "Wiki data from " + new Date(data.generated_at).toLocaleString();
+  render();
+}
+
+async function poll() {
+  const s = await (await fetch("/api/status")).json();
+  const pct = s.total ? (s.done / s.total) * 100 : 3;
+  $("#progress > i").style.width = pct + "%";
+  if (s.running) {
+    $("#status").textContent = s.total ? `${s.done}/${s.total} · ${s.current}` : s.current;
+    setTimeout(poll, 700);
+    return;
+  }
+  $("#regen").disabled = false;
+  $("#progress").hidden = true;
+  if (s.error) {
+    $("#status").className = "status err";
+    $("#status").textContent = `Refresh failed: ${s.error}. The previous data is still shown.`;
+  } else {
+    $("#status").textContent = "Updated.";
+    await load();
+  }
+}
+
+$("#regen").addEventListener("click", async () => {
+  $("#regen").disabled = true;
+  $("#progress").hidden = false;
+  $("#status").className = "status";
+  $("#status").textContent = "Fetching method list…";
+  const res = await fetch("/api/refresh", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ until: $("#until").value.trim() }) });
+  if (res.status !== 202 && res.status !== 409) {
+    $("#status").className = "status err";
+    $("#status").textContent = "The local server refused the refresh. Check the terminal running mmg-serve.";
+    $("#regen").disabled = false;
+    return;
+  }
+  poll();
+});
+
+$("#head").addEventListener("click", (e) => {
+  const th = e.target.closest("th[tabindex]");
+  if (!th) return;
+  const key = th.dataset.key;
+  const { sort } = prefs;
+  prefs.sort = sort.key === key ? { key, dir: -sort.dir } : { key, dir: key === "name" || key === "hours_to_10pct" || key === "luck_share" || key === "input_share" ? 1 : -1 };
+  savePrefs();
+  render();
+});
+$("#head").addEventListener("keydown", (e) => { if (e.key === "Enter") e.target.click(); });
+
+$("#body").addEventListener("click", (e) => {
+  if (e.target.closest("a")) return;
+  const tr = e.target.closest("tr.method");
+  if (!tr) return;
+  const p = tr.dataset.page;
+  if (e.target.closest("button.viable")) {
+    if (Object.hasOwn(prefs.nonViable, p)) delete prefs.nonViable[p];
+    else prefs.nonViable[p] = { name: data.methods.find((m) => m.page === p)?.name || p, at: new Date().toISOString() };
+    savePrefs();
+  } else {
+    open.has(p) ? open.delete(p) : open.add(p);
+  }
+  render();
+});
+
+for (const el of document.querySelectorAll(".filters input, .filters select")) {
+  el.addEventListener(el.type === "search" ? "input" : "change", () => { readControls(); savePrefs(); render(); });
+}
+
+(async () => {
+  try {
+    const saved = STATIC ? JSON.parse(localStorage.getItem(PREFS_KEY) || "{}") : await (await fetch("/api/prefs")).json();
+    prefs = { ...structuredClone(DEFAULT_PREFS), ...saved };
+  } catch {}
+  if (STATIC) {
+    for (const el of document.querySelectorAll(".local-only")) el.hidden = true;
+    for (const el of document.querySelectorAll(".static-only")) el.hidden = false;
+  }
+  applyControls();
+  await load();
+})();
+if (!STATIC) fetch("/api/status").then((r) => r.json()).then((s) => { if (s.running) { $("#regen").disabled = true; $("#progress").hidden = false; poll(); } });
+</script>
+</body>
+</html>
