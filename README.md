@@ -15,4 +15,4 @@ uv run mmg-refresh --until "Killing Vorkath (Dragon hunter lance)"   # only the 
 
 Results are written to `data/results.json`. Wilderness methods are detected from the Wilderness group of the wiki's money making navbox.
 
-The live page is rebuilt daily by [a GitHub Actions workflow](.github/workflows/pages.yml), which runs `mmg-refresh` and then `mmg-export --site`. Run it by hand from the Actions tab. On the live page your marks and filters are saved in your browser only.
+Every Monday [a GitHub Actions workflow](.github/workflows/deploy.yml) runs `mmg-refresh`, commits the new `data/results.json` and redeploys the page with `mmg-export --site`. Pushes to `main` redeploy from the committed data. To refresh sooner, run the workflow from the Actions tab. On the live page your marks and filters are saved in your browser only.

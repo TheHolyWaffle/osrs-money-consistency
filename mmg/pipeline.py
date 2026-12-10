@@ -68,12 +68,15 @@ def run(until: str | None = None, progress: Callable[[int, int, str], None] = la
 def main() -> None:
     ap = argparse.ArgumentParser(description="Fetch the OSRS money making guides and compute luck-adjusted gp/hr")
     ap.add_argument("--until", help="only analyse methods down to this one (by name); default: all")
+    ap.add_argument("--max-failed", type=float, help="exit with an error if more than this share of methods failed")
     args = ap.parse_args()
     data = run(args.until, lambda i, n, name: print(f"[{i}/{n}] {name}", flush=True))
     errors = [m for m in data["methods"] if "error" in m]
     print(f"Wrote {len(data['methods'])} methods to {RESULTS} ({len(errors)} failed)")
     for m in errors:
         print(f"  {m['name']}: {m['error']}")
+    if args.max_failed is not None and len(errors) > args.max_failed * len(data["methods"]):
+        raise SystemExit(f"{len(errors)} of {len(data['methods'])} methods failed")
 
 
 if __name__ == "__main__":

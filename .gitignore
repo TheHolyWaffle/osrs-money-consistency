@@ -1,3 +1,4 @@
-data/
+data/*
+!data/results.json
 .venv/
 __pycache__/
