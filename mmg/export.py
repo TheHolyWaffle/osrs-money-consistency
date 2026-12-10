@@ -5,7 +5,7 @@ import json
 import re
 from pathlib import Path
 
-from . import pipeline, server
+from . import history, pipeline, server
 
 DEFAULT_OUT = pipeline.DATA_DIR / "artifact.html"
 MAX_DROPS = 15
@@ -26,6 +26,7 @@ def _slim(method: dict) -> dict:
 def build(out: Path = DEFAULT_OUT, site: bool = False) -> Path:
     data = json.loads(pipeline.RESULTS.read_text())
     data["methods"] = [_slim(m) for m in data["methods"]]
+    data["history"] = history.load()
     payload = json.dumps(data, separators=(",", ":")).replace("</", "<\\/")
 
     html = (server.WEB_DIR / "index.html").read_text()

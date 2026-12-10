@@ -25,7 +25,7 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 var(--sans); }
-.wrap { max-width: 1280px; margin: 0 auto; padding-block: 28px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 20px; }
+.wrap { max-width: 1320px; margin: 0 auto; padding-block: 28px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 20px; }
 h1 { font: 700 28px/1.15 var(--narrow); margin: 0; text-wrap: balance; letter-spacing: .01em; }
 header { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; justify-content: space-between; }
 header p { margin: 4px 0 0; color: var(--muted); max-width: 70ch; }
@@ -49,7 +49,7 @@ button.primary:disabled { opacity: .6; cursor: progress; }
 .count { margin-left: auto; color: var(--muted); font-size: 12px; }
 
 .table-box { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; }
-table { border-collapse: collapse; width: 100%; min-width: 980px; font-variant-numeric: tabular-nums; }
+table { border-collapse: collapse; width: 100%; min-width: 1060px; font-variant-numeric: tabular-nums; }
 th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
 th { font: 600 11px/1.3 var(--narrow); text-transform: uppercase; letter-spacing: .07em; color: var(--muted); background: var(--panel); position: sticky; top: 0; cursor: pointer; user-select: none; vertical-align: bottom; }
 th small { display: block; text-transform: none; letter-spacing: 0; font: 400 11px var(--sans); color: var(--muted); opacity: .8; }
@@ -57,7 +57,7 @@ th[aria-sort] { color: var(--accent); }
 th.left, td.left { text-align: left; }
 tbody tr.method { cursor: pointer; }
 tbody tr.method:hover { background: #241f18; }
-td.name { white-space: normal; min-width: 240px; }
+td.name { white-space: normal; min-width: 220px; }
 td.name a { color: var(--fg); text-decoration: none; }
 td.name a:hover { text-decoration: underline; }
 .tags { display: inline-flex; gap: 4px; margin-left: 6px; vertical-align: 1px; }
@@ -79,7 +79,7 @@ button.viable:hover { color: var(--fg); border-color: var(--muted); }
 .luck { display: inline-flex; gap: 6px; align-items: center; justify-content: end; }
 .luck i { display: inline-block; width: 48px; height: 6px; border-radius: 3px; background: var(--line); position: relative; overflow: hidden; }
 .luck i b { position: absolute; inset: 0 auto 0 0; background: var(--accent); }
-td.range { width: 220px; padding-inline: 14px; }
+td.range { width: 140px; padding-inline: 14px; }
 .rbar { position: relative; height: 14px; }
 .rbar .track { position: absolute; top: 6px; left: 0; right: 0; height: 2px; background: var(--line); }
 .rbar .span { position: absolute; top: 4px; height: 6px; background: #6b5a3c; border-radius: 3px; }
@@ -103,6 +103,15 @@ section.notes { color: var(--muted); max-width: 80ch; display: grid; gap: 8px; }
 section.notes h2 { font: 700 16px var(--narrow); color: var(--fg); margin: 8px 0 0; letter-spacing: .02em; }
 section.notes p { margin: 0; }
 section.notes b { color: var(--fg); font-weight: 600; }
+.spark { display: inline-flex; gap: 6px; align-items: center; justify-content: end; }
+.spark svg { width: 40px; height: 20px; overflow: visible; }
+.spark small { font-size: 12px; }
+.up { color: var(--stack-green); } .down { color: var(--bad); } .flat { color: var(--muted); }
+.hist { display: grid; gap: 6px; margin-top: 14px; max-width: 640px; }
+.hist svg { width: 100%; height: auto; overflow: visible; font: 11px var(--sans); }
+.hist .axis { fill: var(--muted); }
+.hist .grid { stroke: var(--line); }
+.hist .legend { font-size: 11px; }
 .empty { padding: 40px; text-align: center; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .progress > i { transition: none; } }
 </style>
@@ -193,6 +202,7 @@ section.notes b { color: var(--fg); font-weight: 600; }
     <h2>How to read this</h2>
     <p><b>Wiki EV</b> is the guide's profit per hour. <b>No-luck floor</b> counts only outputs you get at least once per hour on average, minus supplies. <b>Luck share</b> is how much of the gross loot comes from rarer items.</p>
     <p><b>Bad luck</b> and <b>Typical</b> are the 10th percentile and median gp/hr over a session of the chosen length, from 200,000 simulated sessions. In 9 of 10 sessions you earn at least the bad-luck figure. <b>Hours to ±10%</b> is roughly how long you must play before your real average usually lands within 10% of the wiki EV.</p>
+    <p><b>Trend</b> is how the guide page's EV has moved since the first weekly snapshot we kept for the method, mostly from Grand Exchange price changes and guide edits. Open a row for the full chart against the main list figure and the no-luck floor.</p>
     <p>Outputs that drop at least once per kill or action are treated as guaranteed. Rarer outputs are modelled as independent Poisson drops per unit, which slightly understates the swing of rare stacked drops. <b>Inputs</b> is the supply cost per hour and its share of the gross output value. Methods at 80% or more are tagged <b>High input</b>: at 96% (aether runes) a 1% price move changes profit by about 24%, you need that much gold up front every hour, and GE buy limits may cap the rate. Wilderness figures ignore the risk of being killed.</p>
     <p><b>Recurring</b> methods (farming runs, brewing and so on) are scaled to gp per hour of active play, the same as the wiki's effective profit. You can't play them back to back, so a "10 hour session" there means 10 hours spread over many runs. <b>Not viable</b> hides a method for you (missing requirements, gear, or just not for you). <span class="local-only">Your marks and filters are saved in <code>data/prefs.json</code> and kept when you regenerate the data.</span><span class="static-only" hidden>Your marks and filters are remembered in this browser only.</span> Data comes from the <a href="https://oldschool.runescape.wiki/w/Money_making_guide" target="_blank" rel="noopener">Old School RuneScape Wiki money making guide</a> and its prices at the time shown above. <b>List differs</b> marks rows where the main guide list shows a different profit than the guide page. This table uses the guide page.</p>
   </section>
@@ -220,6 +230,7 @@ let data = null;
 let prefs = structuredClone(DEFAULT_PREFS);
 let open = new Set();
 let saveTimer = null;
+let history = { dates: [], methods: {} };
 
 const COLS = [
   { key: "rank", label: "#", cls: "rank", sortable: false },
@@ -231,6 +242,7 @@ const COLS = [
   { key: "p50", label: "Typical", sub: "median gp/hr" },
   { key: "range", label: "Spread", sub: "P10 → median · EV", cls: "left", sortable: false },
   { key: "hours_to_10pct", label: "Hours to ±10%" },
+  { key: "trend", label: "Trend", sub: "wiki EV" },
   { key: "input_share", label: "Inputs", sub: "gp/hr · % of output" },
   { key: "viable", label: "", sortable: false },
 ];
@@ -267,6 +279,7 @@ function value(m, key, h) {
   if (key === "p10") return m[`p10_${h}h`];
   if (key === "p50") return m[`p50_${h}h`];
   if (key === "input_share") return inputShare(m);
+  if (key === "trend") return trendOf(m)?.change;
   return m[key];
 }
 
@@ -390,11 +403,74 @@ function render() {
         <div class="p10" style="left:calc(${x(p10)}% - 1.5px)"></div>
       </div></td>
       <td>${m.hours_to_10pct == null ? "–" : m.hours_to_10pct < 1 ? "&lt;1" : Math.round(m.hours_to_10pct).toLocaleString()}</td>
+      <td>${sparkline(m)}</td>
       <td class="inputs${share >= HIGH_INPUT ? " high" : ""}">${gp(m.inputs)}<small>${Number.isFinite(share) ? Math.round(share * 100) + "%" : "–"}</small></td>
       <td><button class="viable" type="button" title="${nonViable ? "Show this method again" : "Mark as not viable for you and hide it"}">${nonViable ? "Restore" : "Not viable"}</button></td>
     </tr>`;
     return main + (open.has(m.page) ? detail(m) : "");
   }).join("");
+}
+
+const SERIES = [
+  { key: "listed_gphr", label: "Main list", color: "var(--accent)", dash: "4 3" },
+  { key: "floor", label: "No-luck floor", color: "var(--stack-green)" },
+  { key: "ev", label: "Guide page EV", color: "var(--stack-white)" },
+];
+const fmtDay = (d) => new Date(d + "T00:00:00Z").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "2-digit", timeZone: "UTC" });
+
+// Relative EV change between the first and last snapshot that has a value.
+function trendOf(m) {
+  const ev = history.methods[m.page]?.ev;
+  if (!ev) return null;
+  const pts = ev.map((v, i) => [i, v]).filter(([, v]) => v != null);
+  if (pts.length < 2) return null;
+  const [i0, first] = pts[0], [i1, last] = pts.at(-1);
+  return { pts, first, last, since: history.dates[i0], to: history.dates[i1], change: first ? (last - first) / Math.abs(first) : null };
+}
+
+function sparkline(m) {
+  const t = trendOf(m);
+  if (!t) return `<span class="flat" title="Only one snapshot so far">–</span>`;
+  const n = history.dates.length - 1 || 1;
+  const vs = t.pts.map(([, v]) => v);
+  const lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
+  const path = t.pts.map(([i, v], k) => `${k ? "L" : "M"}${(i / n * 40).toFixed(1)},${(18 - (v - lo) / span * 16).toFixed(1)}`).join("");
+  const c = t.change;
+  const cls = c == null || Math.abs(c) < 0.005 ? "flat" : c > 0 ? "up" : "down";
+  const pct = c == null ? "–" : `${c > 0 ? "+" : ""}${(c * 100).toFixed(Math.abs(c) < 0.1 ? 1 : 0)}%`;
+  return `<span class="spark" title="Wiki EV ${(t.first / 1e6).toFixed(2)}M on ${fmtDay(t.since)} → ${(t.last / 1e6).toFixed(2)}M on ${fmtDay(t.to)}">
+    <svg viewBox="0 0 40 20" aria-hidden="true"><path d="${path}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" class="${cls}"/></svg><small class="${cls}">${pct}</small></span>`;
+}
+
+function historyChart(m) {
+  const h = history.methods[m.page];
+  const dates = history.dates;
+  if (!h || !dates.length) return "";
+  const known = h.ev.filter((v) => v != null).length;
+  if (known < 2) return `<p class="stamp">Wiki gp/hr is tracked weekly from ${fmtDay(dates[h.ev.findIndex((v) => v != null)] || dates[0])}. A trend chart appears after the next refresh.</p>`;
+  const W = 600, H = 180, L = 54, R = 10, T = 10, B = 22;
+  const vals = SERIES.flatMap((s) => h[s.key]).filter((v) => v != null);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const pad = (hi - lo) * 0.08 || Math.abs(hi) * 0.05 || 1;
+  lo -= pad; hi += pad;
+  const n = dates.length - 1 || 1;
+  const x = (i) => L + (i / n) * (W - L - R);
+  const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  const ticks = [0, 0.5, 1].map((f) => lo + f * (hi - lo));
+  const fmt = (v) => Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(2) + "M" : Math.abs(v) >= 1e3 ? (v / 1e3).toFixed(0) + "K" : Math.round(v);
+  const grid = ticks.map((v) => `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text class="axis" x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${fmt(v)}</text>`).join("");
+  const xl = [0, dates.length - 1].filter((v, i, a) => a.indexOf(v) === i)
+    .map((i) => `<text class="axis" x="${x(i)}" y="${H - 6}" text-anchor="${i ? "end" : "start"}">${fmtDay(dates[i])}</text>`).join("");
+  const lines = SERIES.map((s) => {
+    const pts = h[s.key].map((v, i) => [i, v]).filter(([, v]) => v != null);
+    if (!pts.length) return "";
+    const d = pts.map(([i, v], k) => `${k ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
+    const dots = pts.map(([i, v]) => `<circle cx="${x(i)}" cy="${y(v)}" r="2.5" fill="${s.color}"><title>${s.label} · ${fmtDay(dates[i])}: ${v.toLocaleString()} gp/hr</title></circle>`).join("");
+    return `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="1.75" stroke-linejoin="round"${s.dash ? ` stroke-dasharray="${s.dash}"` : ""}/>${dots}`;
+  }).join("");
+  const legend = [...SERIES].reverse().map((s) => `<span><i class="sw" style="background:${s.color}"></i>${s.label}</span>`).join("");
+  return `<div class="hist"><div class="legend">${legend}</div>
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Wiki gp/hr for ${esc(m.name)} over time">${grid}${xl}${lines}</svg></div>`;
 }
 
 function detail(m) {
@@ -409,11 +485,13 @@ function detail(m) {
   return `<tr class="detail"><td colspan="${COLS.length}">
     <table class="drops"><thead><tr><th class="left">Output</th><th>Rate</th><th>Unit</th><th>Value</th><th></th></tr></thead><tbody>${rows}</tbody></table>
     ${more}<p class="stamp">Supplies ${gp(m.inputs)}/hr · ${esc(m.category)} · ${esc(m.intensity)} intensity</p>${nvNote}
+    ${historyChart(m)}
   </td></tr>`;
 }
 
 async function load() {
   data = STATIC || await (await fetch("/api/results")).json();
+  try { history = (STATIC ? STATIC.history : await (await fetch("/api/history")).json()) || history; } catch {}
   if (!data.methods.length) {
     $("#body").innerHTML = `<tr><td class="empty" colspan="${COLS.length}">No data yet. Press Regenerate data to fetch the wiki.</td></tr>`;
     $("#stamp").textContent = "";

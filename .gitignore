@@ -1,4 +1,5 @@
 data/*
 !data/results.json
+!data/history.json
 .venv/
 __pycache__/

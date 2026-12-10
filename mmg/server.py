@@ -4,7 +4,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import pipeline
+from . import history, pipeline
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 PREFS = pipeline.DATA_DIR / "prefs.json"
@@ -47,6 +47,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, pipeline.RESULTS.read_bytes(), "application/json")
             else:
                 self._json({"methods": []})
+        elif self.path == "/api/history":
+            self._json(history.load())
         elif self.path == "/api/prefs":
             self._send(200, PREFS.read_bytes() if PREFS.exists() else b"{}", "application/json")
         elif self.path == "/api/status":

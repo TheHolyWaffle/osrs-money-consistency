@@ -8,7 +8,7 @@ from typing import Callable
 
 import numpy as np
 
-from . import parse, simulate, wiki
+from . import history, parse, simulate, wiki
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 RESULTS = DATA_DIR / "results.json"
@@ -62,6 +62,8 @@ def run(until: str | None = None, progress: Callable[[int, int, str], None] = la
     tmp = RESULTS.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, indent=1))
     tmp.replace(RESULTS)
+    if not until:
+        history.record(data)
     return data
 
 
