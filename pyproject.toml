@@ -9,6 +9,7 @@ dependencies = ["beautifulsoup4>=4.12", "numpy>=2.0"]
 mmg-refresh = "mmg.pipeline:main"
 mmg-serve = "mmg.server:main"
 mmg-export = "mmg.export:main"
+mmg-backfill = "mmg.backfill:main"
 
 [build-system]
 requires = ["hatchling"]

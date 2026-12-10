@@ -32,9 +32,14 @@ def record(data: dict, path: Path = HISTORY) -> dict:
             v = m.get(f)
             series[f][col] = None if v is None else round(v)
 
+    write(hist, path)
+    return hist
+
+
+def write(hist: dict, path: Path = HISTORY) -> None:
     # One method per line keeps weekly diffs readable.
+    head = ", ".join(f"{json.dumps(k)}: {json.dumps(v)}" for k, v in hist.items() if k != "methods")
     lines = ",\n".join(f" {json.dumps(k)}: {json.dumps(v, separators=(',', ':'))}" for k, v in sorted(hist["methods"].items()))
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(f'{{"dates": {json.dumps(dates)}, "methods": {{\n{lines}\n}}}}\n')
+    tmp.write_text(f'{{{head}, "methods": {{\n{lines}\n}}}}\n')
     tmp.replace(path)
-    return hist

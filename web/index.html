@@ -107,11 +107,19 @@ section.notes b { color: var(--fg); font-weight: 600; }
 .spark svg { width: 40px; height: 20px; overflow: visible; }
 .spark small { font-size: 12px; }
 .up { color: var(--stack-green); } .down { color: var(--bad); } .flat { color: var(--muted); }
-.hist { display: grid; gap: 6px; margin-top: 14px; max-width: 640px; }
+.hist { display: grid; gap: 6px; margin-top: 14px; max-width: 680px; }
 .hist svg { width: 100%; height: auto; overflow: visible; font: 11px var(--sans); }
 .hist .axis { fill: var(--muted); }
 .hist .grid { stroke: var(--line); }
 .hist .legend { font-size: 11px; }
+.hist .est { fill: var(--fg); opacity: .04; }
+.hist .cross line { stroke: var(--muted); stroke-dasharray: 2 3; }
+.plot { position: relative; }
+.tip { position: absolute; top: 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; font-size: 12px; pointer-events: none; display: grid; gap: 2px; min-width: 170px; }
+.tip[hidden] { display: none; }
+.tip .tip-date { color: var(--muted); }
+.tip div { display: flex; align-items: center; gap: 6px; }
+.tip b { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
 .empty { padding: 40px; text-align: center; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .progress > i { transition: none; } }
 </style>
@@ -202,7 +210,7 @@ section.notes b { color: var(--fg); font-weight: 600; }
     <h2>How to read this</h2>
     <p><b>Wiki EV</b> is the guide's profit per hour. <b>No-luck floor</b> counts only outputs you get at least once per hour on average, minus supplies. <b>Luck share</b> is how much of the gross loot comes from rarer items.</p>
     <p><b>Bad luck</b> and <b>Typical</b> are the 10th percentile and median gp/hr over a session of the chosen length, from 200,000 simulated sessions. In 9 of 10 sessions you earn at least the bad-luck figure. <b>Hours to ±10%</b> is roughly how long you must play before your real average usually lands within 10% of the wiki EV.</p>
-    <p><b>Trend</b> is how the guide page's EV has moved since the first weekly snapshot we kept for the method, mostly from Grand Exchange price changes and guide edits. Open a row for the full chart against the main list figure and the no-luck floor.</p>
+    <p><b>Trend</b> is how the guide page's EV moved over the last year. Weeks before the first recorded refresh are estimated: each item in the guide keeps today's quantity and is repriced with its Grand Exchange price history, so guide edits (new drop rates, kills per hour) aren't reflected and untradeable items keep today's value. Open a row for the chart against the main list figure and the no-luck floor.</p>
     <p>Outputs that drop at least once per kill or action are treated as guaranteed. Rarer outputs are modelled as independent Poisson drops per unit, which slightly understates the swing of rare stacked drops. <b>Inputs</b> is the supply cost per hour and its share of the gross output value. Methods at 80% or more are tagged <b>High input</b>: at 96% (aether runes) a 1% price move changes profit by about 24%, you need that much gold up front every hour, and GE buy limits may cap the rate. Wilderness figures ignore the risk of being killed.</p>
     <p><b>Recurring</b> methods (farming runs, brewing and so on) are scaled to gp per hour of active play, the same as the wiki's effective profit. You can't play them back to back, so a "10 hour session" there means 10 hours spread over many runs. <b>Not viable</b> hides a method for you (missing requirements, gear, or just not for you). <span class="local-only">Your marks and filters are saved in <code>data/prefs.json</code> and kept when you regenerate the data.</span><span class="static-only" hidden>Your marks and filters are remembered in this browser only.</span> Data comes from the <a href="https://oldschool.runescape.wiki/w/Money_making_guide" target="_blank" rel="noopener">Old School RuneScape Wiki money making guide</a> and its prices at the time shown above. <b>List differs</b> marks rows where the main guide list shows a different profit than the guide page. This table uses the guide page.</p>
   </section>
@@ -242,7 +250,7 @@ const COLS = [
   { key: "p50", label: "Typical", sub: "median gp/hr" },
   { key: "range", label: "Spread", sub: "P10 → median · EV", cls: "left", sortable: false },
   { key: "hours_to_10pct", label: "Hours to ±10%" },
-  { key: "trend", label: "Trend", sub: "wiki EV" },
+  { key: "trend", label: "Trend", sub: "wiki EV, 1 yr" },
   { key: "input_share", label: "Inputs", sub: "gp/hr · % of output" },
   { key: "viable", label: "", sortable: false },
 ];
@@ -418,11 +426,15 @@ const SERIES = [
 ];
 const fmtDay = (d) => new Date(d + "T00:00:00Z").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "2-digit", timeZone: "UTC" });
 
-// Relative EV change between the first and last snapshot that has a value.
+const DAY = 86400000;
+const estimatedUntil = () => history.estimated_before ? history.dates.indexOf(history.estimated_before) : 0;
+
+// Relative EV change over the last year (or since the first snapshot, if newer).
 function trendOf(m) {
   const ev = history.methods[m.page]?.ev;
   if (!ev) return null;
-  const pts = ev.map((v, i) => [i, v]).filter(([, v]) => v != null);
+  const end = Date.parse(history.dates.at(-1));
+  const pts = ev.map((v, i) => [i, v]).filter(([i, v]) => v != null && end - Date.parse(history.dates[i]) <= 365 * DAY);
   if (pts.length < 2) return null;
   const [i0, first] = pts[0], [i1, last] = pts.at(-1);
   return { pts, first, last, since: history.dates[i0], to: history.dates[i1], change: first ? (last - first) / Math.abs(first) : null };
@@ -431,10 +443,10 @@ function trendOf(m) {
 function sparkline(m) {
   const t = trendOf(m);
   if (!t) return `<span class="flat" title="Only one snapshot so far">–</span>`;
-  const n = history.dates.length - 1 || 1;
+  const i0 = t.pts[0][0], n = t.pts.at(-1)[0] - i0 || 1;
   const vs = t.pts.map(([, v]) => v);
   const lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
-  const path = t.pts.map(([i, v], k) => `${k ? "L" : "M"}${(i / n * 40).toFixed(1)},${(18 - (v - lo) / span * 16).toFixed(1)}`).join("");
+  const path = t.pts.map(([i, v], k) => `${k ? "L" : "M"}${((i - i0) / n * 40).toFixed(1)},${(18 - (v - lo) / span * 16).toFixed(1)}`).join("");
   const c = t.change;
   const cls = c == null || Math.abs(c) < 0.005 ? "flat" : c > 0 ? "up" : "down";
   const pct = c == null ? "–" : `${c > 0 ? "+" : ""}${(c * 100).toFixed(Math.abs(c) < 0.1 ? 1 : 0)}%`;
@@ -442,35 +454,77 @@ function sparkline(m) {
     <svg viewBox="0 0 40 20" aria-hidden="true"><path d="${path}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" class="${cls}"/></svg><small class="${cls}">${pct}</small></span>`;
 }
 
+const CH = { W: 640, H: 190, L: 54, R: 12, T: 18, B: 22 };
+const fmtGp = (v) => Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(2) + "M" : Math.abs(v) >= 1e3 ? (v / 1e3).toFixed(0) + "K" : String(Math.round(v));
+const chartX = (i) => CH.L + (i / (history.dates.length - 1 || 1)) * (CH.W - CH.L - CH.R);
+
 function historyChart(m) {
   const h = history.methods[m.page];
   const dates = history.dates;
   if (!h || !dates.length) return "";
   const known = h.ev.filter((v) => v != null).length;
   if (known < 2) return `<p class="stamp">Wiki gp/hr is tracked weekly from ${fmtDay(dates[h.ev.findIndex((v) => v != null)] || dates[0])}. A trend chart appears after the next refresh.</p>`;
-  const W = 600, H = 180, L = 54, R = 10, T = 10, B = 22;
+  const { W, H, L, R, T, B } = CH;
   const vals = SERIES.flatMap((s) => h[s.key]).filter((v) => v != null);
   let lo = Math.min(...vals), hi = Math.max(...vals);
   const pad = (hi - lo) * 0.08 || Math.abs(hi) * 0.05 || 1;
   lo -= pad; hi += pad;
-  const n = dates.length - 1 || 1;
-  const x = (i) => L + (i / n) * (W - L - R);
+  const x = chartX;
   const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
-  const ticks = [0, 0.5, 1].map((f) => lo + f * (hi - lo));
-  const fmt = (v) => Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(2) + "M" : Math.abs(v) >= 1e3 ? (v / 1e3).toFixed(0) + "K" : Math.round(v);
-  const grid = ticks.map((v) => `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text class="axis" x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${fmt(v)}</text>`).join("");
-  const xl = [0, dates.length - 1].filter((v, i, a) => a.indexOf(v) === i)
-    .map((i) => `<text class="axis" x="${x(i)}" y="${H - 6}" text-anchor="${i ? "end" : "start"}">${fmtDay(dates[i])}</text>`).join("");
+  const grid = [0, 0.5, 1].map((f) => lo + f * (hi - lo))
+    .map((v) => `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text class="axis" x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${fmtGp(v)}</text>`).join("");
+  // A label at each quarter's first week, or at both ends for short histories.
+  let ticks = dates.map((d, i) => [d, i]).filter(([d], i) => i && d.slice(5, 7) !== dates[i - 1].slice(5, 7) && ["01", "04", "07", "10"].includes(d.slice(5, 7)));
+  if (ticks.length < 2) ticks = [[dates[0], 0], [dates.at(-1), dates.length - 1]];
+  const xl = ticks.map(([d, i]) => {
+    const anchor = ticks.length === 2 && i === 0 ? "start" : ticks.length === 2 && i === dates.length - 1 ? "end" : "middle";
+    const label = anchor === "middle" ? new Date(d + "T00:00:00Z").toLocaleDateString(undefined, { month: "short", year: "2-digit", timeZone: "UTC" }) : fmtDay(d);
+    return `<text class="axis" x="${x(i)}" y="${H - 6}" text-anchor="${anchor}">${label}</text>`;
+  }).join("");
+  const est = estimatedUntil();
+  const shade = est > 0
+    ? `<rect class="est" x="${x(0)}" y="${T}" width="${x(est) - x(0)}" height="${H - T - B}"/><text class="axis" x="${x(0) + 6}" y="${T - 6}">Estimated from GE price history</text>`
+    : "";
   const lines = SERIES.map((s) => {
     const pts = h[s.key].map((v, i) => [i, v]).filter(([, v]) => v != null);
     if (!pts.length) return "";
     const d = pts.map(([i, v], k) => `${k ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
-    const dots = pts.map(([i, v]) => `<circle cx="${x(i)}" cy="${y(v)}" r="2.5" fill="${s.color}"><title>${s.label} · ${fmtDay(dates[i])}: ${v.toLocaleString()} gp/hr</title></circle>`).join("");
-    return `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="1.75" stroke-linejoin="round"${s.dash ? ` stroke-dasharray="${s.dash}"` : ""}/>${dots}`;
+    const end = pts.length < 3 ? pts.map(([i, v]) => `<circle cx="${x(i)}" cy="${y(v)}" r="2.5" fill="${s.color}"/>`).join("") : "";
+    return `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="1.75" stroke-linejoin="round"${s.dash ? ` stroke-dasharray="${s.dash}"` : ""}/>${end}`;
   }).join("");
   const legend = [...SERIES].reverse().map((s) => `<span><i class="sw" style="background:${s.color}"></i>${s.label}</span>`).join("");
   return `<div class="hist"><div class="legend">${legend}</div>
-    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Wiki gp/hr for ${esc(m.name)} over time">${grid}${xl}${lines}</svg></div>`;
+    <div class="plot" data-page="${esc(m.page)}" data-lo="${lo}" data-hi="${hi}">
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Wiki gp/hr for ${esc(m.name)} over time">${shade}${grid}${xl}${lines}<g class="cross" visibility="hidden"><line y1="${T}" y2="${H - B}"/></g></svg>
+      <div class="tip" hidden></div>
+    </div></div>`;
+}
+
+function hoverChart(plot, e) {
+  const svg = plot.querySelector("svg");
+  const r = svg.getBoundingClientRect();
+  const px = ((e.clientX - r.left) / r.width) * CH.W;
+  const n = history.dates.length - 1 || 1;
+  const i = Math.max(0, Math.min(n, Math.round(((px - CH.L) / (CH.W - CH.L - CH.R)) * n)));
+  const h = history.methods[plot.dataset.page];
+  const cross = plot.querySelector(".cross");
+  cross.setAttribute("visibility", "visible");
+  cross.querySelector("line").setAttribute("x1", chartX(i));
+  cross.querySelector("line").setAttribute("x2", chartX(i));
+  const lo = +plot.dataset.lo, hi = +plot.dataset.hi;
+  cross.querySelectorAll("circle").forEach((c) => c.remove());
+  const rows = [...SERIES].reverse().filter((s) => h[s.key][i] != null).map((s) => {
+    const v = h[s.key][i];
+    const cy = CH.T + (1 - (v - lo) / (hi - lo)) * (CH.H - CH.T - CH.B);
+    cross.insertAdjacentHTML("beforeend", `<circle cx="${chartX(i)}" cy="${cy}" r="3" fill="${s.color}"/>`);
+    return `<div><i class="sw" style="background:${s.color}"></i>${s.label}<b>${fmtGp(v)}</b></div>`;
+  }).join("");
+  const tip = plot.querySelector(".tip");
+  tip.innerHTML = `<div class="tip-date">${fmtDay(history.dates[i])}${i < estimatedUntil() ? " · estimated" : ""}</div>${rows}`;
+  tip.hidden = false;
+  const left = (chartX(i) / CH.W) * r.width;
+  tip.style.left = left > r.width / 2 ? "" : `${left + 12}px`;
+  tip.style.right = left > r.width / 2 ? `${r.width - left + 12}px` : "";
 }
 
 function detail(m) {
@@ -558,6 +612,16 @@ $("#head").addEventListener("click", (e) => {
 });
 $("#head").addEventListener("keydown", (e) => { if (e.key === "Enter") e.target.click(); });
 
+$("#body").addEventListener("pointermove", (e) => {
+  const plot = e.target.closest(".plot");
+  if (plot) hoverChart(plot, e);
+});
+$("#body").addEventListener("pointerout", (e) => {
+  const plot = e.target.closest(".plot");
+  if (!plot || plot.contains(e.relatedTarget)) return;
+  plot.querySelector(".cross").setAttribute("visibility", "hidden");
+  plot.querySelector(".tip").hidden = true;
+});
 $("#body").addEventListener("click", (e) => {
   if (e.target.closest("a")) return;
   const tr = e.target.closest("tr.method");

@@ -13,6 +13,12 @@ uv run mmg-refresh        # same refresh from the CLI (all ~530 methods, about a
 uv run mmg-refresh --until "Killing Vorkath (Dragon hunter lance)"   # only the hourly table down to this method
 ```
 
-Results are written to `data/results.json`. Each full refresh also adds that day's wiki EV, main-list gp/hr and no-luck floor per method to `data/history.json` (a same-day refresh replaces the snapshot); the page charts it as the Trend column and in each method's detail row. Wilderness methods are detected from the Wilderness group of the wiki's money making navbox.
+Results are written to `data/results.json`. Each full refresh also adds that day's wiki EV, main-list gp/hr and no-luck floor per method to `data/history.json` (a same-day refresh replaces the snapshot); the page charts it as the Trend column and in each method's detail row.
+
+```sh
+uv run mmg-backfill --weeks 53   # estimate the weeks before the first snapshot from GE price history
+```
+
+The backfill reprices each guide's current item quantities with [Weird Gloop's GE price history](https://api.weirdgloop.org/), scaling each item's wiki value by its price that week over its price at the first snapshot. Guide edits and untradeable item values aren't reflected, and the page shades those weeks as estimated. Downloads are cached in `data/backfill-cache/`. Wilderness methods are detected from the Wilderness group of the wiki's money making navbox.
 
 Every Monday [a GitHub Actions workflow](.github/workflows/deploy.yml) runs `mmg-refresh`, commits the new `data/results.json` and `data/history.json` and redeploys the page with `mmg-export --site`. Pushes to `main` redeploy from the committed data. To refresh sooner, run the workflow from the Actions tab. On the live page your marks and filters are saved in your browser only.
