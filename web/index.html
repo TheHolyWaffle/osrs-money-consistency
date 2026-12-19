@@ -210,7 +210,7 @@ section.notes b { color: var(--fg); font-weight: 600; }
     <h2>How to read this</h2>
     <p><b>Wiki EV</b> is the guide's profit per hour. <b>No-luck floor</b> counts only outputs you get at least once per hour on average, minus supplies. <b>Luck share</b> is how much of the gross loot comes from rarer items.</p>
     <p><b>Bad luck</b> and <b>Typical</b> are the 10th percentile and median gp/hr over a session of the chosen length, from 200,000 simulated sessions. In 9 of 10 sessions you earn at least the bad-luck figure. <b>Hours to ±10%</b> is roughly how long you must play before your real average usually lands within 10% of the wiki EV.</p>
-    <p><b>Trend</b> is how the guide page's EV moved over the last year. Weeks before the first recorded refresh are estimated: each item in the guide keeps today's quantity and is repriced with its Grand Exchange price history, so guide edits (new drop rates, kills per hour) aren't reflected and untradeable items keep today's value. Open a row for the chart against the main list figure and the no-luck floor.</p>
+    <p><b>Trend</b> is how the guide page's EV moved over the last 30 days, green if it rose and red if it fell. Weeks before the first recorded refresh are estimated: each item in the guide keeps today's quantity and is repriced with its Grand Exchange price history, so guide edits (new drop rates, kills per hour) aren't reflected and untradeable items keep today's value. Open a row for a one-year chart against the main list figure and the no-luck floor.</p>
     <p>Outputs that drop at least once per kill or action are treated as guaranteed. Rarer outputs are modelled as independent Poisson drops per unit, which slightly understates the swing of rare stacked drops. <b>Inputs</b> is the supply cost per hour and its share of the gross output value. Methods at 80% or more are tagged <b>High input</b>: at 96% (aether runes) a 1% price move changes profit by about 24%, you need that much gold up front every hour, and GE buy limits may cap the rate. Wilderness figures ignore the risk of being killed.</p>
     <p><b>Recurring</b> methods (farming runs, brewing and so on) are scaled to gp per hour of active play, the same as the wiki's effective profit. You can't play them back to back, so a "10 hour session" there means 10 hours spread over many runs. <b>Not viable</b> hides a method for you (missing requirements, gear, or just not for you). <span class="local-only">Your marks and filters are saved in <code>data/prefs.json</code> and kept when you regenerate the data.</span><span class="static-only" hidden>Your marks and filters are remembered in this browser only.</span> Data comes from the <a href="https://oldschool.runescape.wiki/w/Money_making_guide" target="_blank" rel="noopener">Old School RuneScape Wiki money making guide</a> and its prices at the time shown above. <b>List differs</b> marks rows where the main guide list shows a different profit than the guide page. This table uses the guide page.</p>
   </section>
@@ -250,7 +250,7 @@ const COLS = [
   { key: "p50", label: "Typical", sub: "median gp/hr" },
   { key: "range", label: "Spread", sub: "P10 → median · EV", cls: "left", sortable: false },
   { key: "hours_to_10pct", label: "Hours to ±10%" },
-  { key: "trend", label: "Trend", sub: "wiki EV, 1 yr" },
+  { key: "trend", label: "Trend", sub: "wiki EV, 30 days" },
   { key: "input_share", label: "Inputs", sub: "gp/hr · % of output" },
   { key: "viable", label: "", sortable: false },
 ];
@@ -429,12 +429,13 @@ const fmtDay = (d) => new Date(d + "T00:00:00Z").toLocaleDateString(undefined, {
 const DAY = 86400000;
 const estimatedUntil = () => history.estimated_before ? history.dates.indexOf(history.estimated_before) : 0;
 
-// Relative EV change over the last year (or since the first snapshot, if newer).
+// Relative EV change over the last 30 days (or since the first snapshot, if newer).
+const TREND_DAYS = 30;
 function trendOf(m) {
   const ev = history.methods[m.page]?.ev;
   if (!ev) return null;
   const end = Date.parse(history.dates.at(-1));
-  const pts = ev.map((v, i) => [i, v]).filter(([i, v]) => v != null && end - Date.parse(history.dates[i]) <= 365 * DAY);
+  const pts = ev.map((v, i) => [i, v]).filter(([i, v]) => v != null && end - Date.parse(history.dates[i]) <= TREND_DAYS * DAY);
   if (pts.length < 2) return null;
   const [i0, first] = pts[0], [i1, last] = pts.at(-1);
   return { pts, first, last, since: history.dates[i0], to: history.dates[i1], change: first ? (last - first) / Math.abs(first) : null };
