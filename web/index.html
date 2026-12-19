@@ -520,7 +520,10 @@ function updateStamp() {
   $("#stamp").textContent = txt;
   $("#stamp").title = live?.error || "";
 }
-setInterval(async () => { if (data) { await loadLivePrices(); updateStamp(); render(); } }, LIVE_EVERY);
+setInterval(async () => {
+  if (!data?.methods.length || prefs.prices !== "live") return;
+  await loadLivePrices(); updateStamp(); render();
+}, LIVE_EVERY);
 
 const SERIES = [
   { key: "listed_gphr", label: "Main list", color: "var(--accent)", dash: "4 3" },
@@ -642,7 +645,7 @@ function detail(m) {
   const nvNote = marked ? `<p class="stamp">Marked not viable on ${new Date(marked.at).toLocaleDateString()}</p>` : "";
   return `<tr class="detail"><td colspan="${COLS.length}">
     <table class="drops"><thead><tr><th class="left">Output</th><th>Rate</th><th>Unit</th><th>Value</th><th></th></tr></thead><tbody>${rows}</tbody></table>
-    ${more}${m.wiki ? `<p class="stamp">Live GE prices for ${m.px.in.length + m.px.out.length} tradeable items; untradeable items keep the wiki value. Wiki figures: EV ${gp(m.wiki.ev)}/hr, supplies ${gp(m.wiki.inputs)}/hr.</p>` : ""}<p class="stamp">Supplies ${gp(m.inputs)}/hr · ${esc(m.category)} · ${esc(m.intensity)} intensity</p>${nvNote}
+    ${more}${m.wiki ? `<p class="stamp">Live GE prices for ${new Set([...m.px.in, ...m.px.out].map(([id]) => id).filter((id) => live.prices.has(id))).size} tradeable items; untradeable items keep the wiki value. Wiki figures: EV ${gp(m.wiki.ev)}/hr, supplies ${gp(m.wiki.inputs)}/hr.</p>` : ""}<p class="stamp">Supplies ${gp(m.inputs)}/hr · ${esc(m.category)} · ${esc(m.intensity)} intensity</p>${nvNote}
     ${historyChart(m)}
   </td></tr>`;
 }
@@ -650,6 +653,7 @@ function detail(m) {
 async function load() {
   data = STATIC || await (await fetch("/api/results")).json();
   try { history = (STATIC ? STATIC.history : await (await fetch("/api/history")).json()) || history; } catch {}
+  liveMethods = null;
   if (!data.methods.length) {
     $("#body").innerHTML = `<tr><td class="empty" colspan="${COLS.length}">No data yet. Press Regenerate data to fetch the wiki.</td></tr>`;
     $("#stamp").textContent = "";
@@ -666,7 +670,6 @@ async function load() {
   $("#skill").value = skillCounts[prefs.skill] ? prefs.skill : "";
   const failed = data.methods.filter((m) => m.error);
   $("#count").title = failed.map((m) => `${m.name}: ${m.error}`).join("\n");
-  liveMethods = null;
   updateStamp();
   render();
   await loadLivePrices();

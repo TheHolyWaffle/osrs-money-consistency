@@ -43,10 +43,17 @@ def _analyse(row: dict, seed: int, ids: dict[str, int], ge: dict[int, float]) ->
     try:
         method = parse.parse_method(wiki.parse_html(row["page"]))
         result = {**base, **simulate.analyse(method, np.random.default_rng(seed))}
-        if ge:
-            _price_items(method, result, ids, ge)
     except Exception as e:
         return {**base, "error": str(e)}
+    if ge:
+        try:
+            _price_items(method, result, ids, ge)
+        except Exception as e:
+            # A pricing problem only disables live repricing for this method, not the method itself.
+            print(f"  no GE prices for {row['name']}: {e}", flush=True)
+            result.pop("px", None)
+            for d in result["drops"]:
+                d.pop("id", None)
     listed = row["listed_gphr"]
     result["mismatch"] = bool(listed and abs(result["ev"] - listed) > max(0.05 * abs(listed), 10_000))
     return result
