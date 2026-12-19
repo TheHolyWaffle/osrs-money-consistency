@@ -12,9 +12,8 @@ from bisect import bisect_right
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 
-from . import history, parse, pipeline, wiki
+from . import history, parse, pipeline, prices, wiki
 
-MAPPING_URL = "https://prices.runescape.wiki/api/v1/osrs/mapping"
 SAMPLE_URL = "https://api.weirdgloop.org/exchange/history/osrs/sample?id={}"
 CACHE = pipeline.DATA_DIR / "backfill-cache"
 WORKERS = 2
@@ -90,7 +89,7 @@ def run(weeks: int) -> dict:
     days = [(start - timedelta(weeks=w)).isoformat() for w in range(weeks, 0, -1)]
 
     methods = _methods(results)
-    ids = {m["name"]: m["id"] for m in _get_json(MAPPING_URL, "mapping.json")}
+    ids = {m["name"]: m["id"] for m in _get_json(prices.MAPPING_URL, "mapping.json")}
     names = sorted({x["name"] for m in methods.values() for x in m["input"] + m["output"] if x["name"] in ids})
     print(f"{len(methods)} guides, {len(names)} GE items", flush=True)
     with ThreadPoolExecutor(WORKERS) as pool:

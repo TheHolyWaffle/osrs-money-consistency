@@ -30,6 +30,7 @@ def analyse(method: dict, rng: np.random.Generator) -> dict:
         "ev": ev,
         "gross": gross,
         "inputs": inputs,
+        "fixed": fixed,
         "floor": sum(d["value_hr"] for d in drops if not d["rare"]) - inputs,
         "luck_share": sum(d["value_hr"] for d in drops if d["rare"]) / gross if gross else 0.0,
         "turnover": gross / ev if ev > 0 else None,

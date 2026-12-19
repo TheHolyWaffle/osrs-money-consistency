@@ -9,14 +9,14 @@ from . import history, pipeline, server
 
 DEFAULT_OUT = pipeline.DATA_DIR / "artifact.html"
 MAX_DROPS = 15
-DROP_KEYS = ("name", "qty_hr", "unit", "value_hr", "rare", "random")
+DROP_KEYS = ("name", "qty_hr", "unit", "value_hr", "rare", "random", "id")
 
 
 def _slim(method: dict) -> dict:
     out = {k: (round(v, 4) if isinstance(v, float) else v) for k, v in method.items() if k not in ("drops", "actions_hr")}
     if "drops" in method:
         out["drops"] = [
-            {k: (round(d[k], 4) if isinstance(d[k], float) else d[k]) for k in DROP_KEYS}
+            {k: (round(d[k], 4) if isinstance(d[k], float) else d[k]) for k in DROP_KEYS if k in d}
             for d in method["drops"][:MAX_DROPS]
         ]
         out["drops_total"] = len(method["drops"])

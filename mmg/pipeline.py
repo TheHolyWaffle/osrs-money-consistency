@@ -8,18 +8,43 @@ from typing import Callable
 
 import numpy as np
 
-from . import history, parse, simulate, wiki
+from . import history, parse, prices, simulate, wiki
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 RESULTS = DATA_DIR / "results.json"
 WORKERS = 2
 
 
-def _analyse(row: dict, seed: int) -> dict:
+def _price_items(method: dict, result: dict, ids: dict[str, int], ge: dict[int, float]) -> None:
+    """Attach each GE-tradeable item's id and price at refresh, so the page can reprice with live prices.
+
+    `px.out` rows are [id, value_hr, price, flags] with flag 1 = random drop, 2 = rare (under once an hour).
+    """
+    def priced(name):
+        item = ids.get(name)
+        return (item, ge[item]) if item in ge else (None, None)
+
+    rows_in = []
+    for x in method["input"]:
+        item, p = priced(x["name"])
+        if item and x["value_hr"]:
+            rows_in.append([item, round(x["value_hr"]), round(p, 1)])
+    rows_out = []
+    for d in result["drops"]:
+        item, p = priced(d["name"])
+        if item and d["value_hr"]:
+            d["id"] = item
+            rows_out.append([item, round(d["value_hr"]), round(p, 1), int(d["random"]) | 2 * int(d["rare"])])
+    result["px"] = {"in": rows_in, "out": rows_out}
+
+
+def _analyse(row: dict, seed: int, ids: dict[str, int], ge: dict[int, float]) -> dict:
     base = {**row, "url": wiki.page_url(row["page"])}
     try:
         method = parse.parse_method(wiki.parse_html(row["page"]))
         result = {**base, **simulate.analyse(method, np.random.default_rng(seed))}
+        if ge:
+            _price_items(method, result, ids, ge)
     except Exception as e:
         return {**base, "error": str(e)}
     listed = row["listed_gphr"]
@@ -36,13 +61,22 @@ def run(until: str | None = None, progress: Callable[[int, int, str], None] = la
             raise ValueError(f"no method named {until!r} on the Money making guide page")
         index = index[: names.index(until) + 1]
 
+    progress(0, len(index), "Fetching GE prices")
+    priced_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    try:
+        ids, ge = prices.snapshot()
+    except Exception as e:
+        # Without a price snapshot the page just shows the wiki figures.
+        print(f"GE prices unavailable, live repricing disabled: {e}", flush=True)
+        ids, ge, priced_at = {}, {}, None
+
     done = 0
     lock = threading.Lock()
 
     def task(i_row):
         nonlocal done
         i, row = i_row
-        result = _analyse(row, seed=i)
+        result = _analyse(row, i, ids, ge)
         with lock:
             done += 1
             progress(done, len(index), row["name"])
@@ -55,6 +89,7 @@ def run(until: str | None = None, progress: Callable[[int, int, str], None] = la
     data = {
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "until": until,
+        "prices_at": priced_at,
         "horizons": list(simulate.HORIZONS),
         "methods": results,
     }

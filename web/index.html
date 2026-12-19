@@ -68,6 +68,7 @@ td.name a:hover { text-decoration: underline; }
 .tag.nv { border-color: var(--muted); color: var(--fg); }
 .tag.hi { border-color: #5a4a7a; color: #b9a6e8; cursor: help; }
 td.inputs > span { color: var(--fg); }
+td.ev small { display: block; font-size: 11px; }
 td.inputs small { display: block; font-size: 11px; color: var(--muted); }
 td.inputs.high small { color: #b9a6e8; }
 tr.is-nv > td { opacity: .45; }
@@ -168,8 +169,14 @@ section.notes b { color: var(--fg); font-weight: 600; }
         <option value="f2p">Free-to-play only</option>
       </select>
     </div>
-    <div class="group"><span class="lbl">Min wiki EV</span>
-      <select id="min-ev" aria-label="Minimum wiki EV">
+    <div class="group"><span class="lbl">Prices</span>
+      <select id="prices" aria-label="Prices" title="Live repricing uses Grand Exchange 24-hour average prices from the OSRS Wiki's real-time prices API">
+        <option value="live">Live GE</option>
+        <option value="wiki">Wiki (at refresh)</option>
+      </select>
+    </div>
+    <div class="group"><span class="lbl">Min EV</span>
+      <select id="min-ev" aria-label="Minimum EV">
         <option value="-Infinity">Any</option>
         <option value="0">Profitable</option>
         <option value="500000">500K</option>
@@ -210,6 +217,7 @@ section.notes b { color: var(--fg); font-weight: 600; }
     <h2>How to read this</h2>
     <p><b>Wiki EV</b> is the guide's profit per hour. <b>No-luck floor</b> counts only outputs you get at least once per hour on average, minus supplies. <b>Luck share</b> is how much of the gross loot comes from rarer items.</p>
     <p><b>Bad luck</b> and <b>Typical</b> are the 10th percentile and median gp/hr over a session of the chosen length, from 200,000 simulated sessions. In 9 of 10 sessions you earn at least the bad-luck figure. <b>Hours to ±10%</b> is roughly how long you must play before your real average usually lands within 10% of the wiki EV.</p>
+    <p><b>Live GE</b> prices update the wiki figures between weekly refreshes. Each refresh saves the Grand Exchange price of every tradeable item in every guide; the page then fetches current prices from the <a href="https://prices.runescape.wiki" target="_blank" rel="noopener">OSRS Wiki real-time prices API</a> (24-hour average of buy and sell prices, or the latest trades if there were none) and scales each item's wiki value by how much its price moved. EV, no-luck floor, luck share and inputs are exact. Bad luck, typical and hours to ±10% are adjusted rather than re-simulated, assuming every luck-based drop moved by the same share. Untradeable items keep the wiki value, and drop rates and kills per hour stay as the guide had them at the last refresh. The small figure under EV is the change from the wiki value. <b>Wiki (at refresh)</b> shows the guide pages as they were read.</p>
     <p><b>Trend</b> is how the guide page's EV moved over the last 30 days, green if it rose and red if it fell. Weeks before the first recorded refresh are estimated: each item in the guide keeps today's quantity and is repriced with its Grand Exchange price history, so guide edits (new drop rates, kills per hour) aren't reflected and untradeable items keep today's value. Open a row for a one-year chart against the main list figure and the no-luck floor.</p>
     <p>Outputs that drop at least once per kill or action are treated as guaranteed. Rarer outputs are modelled as independent Poisson drops per unit, which slightly understates the swing of rare stacked drops. <b>Inputs</b> is the supply cost per hour and its share of the gross output value. Methods at 80% or more are tagged <b>High input</b>: at 96% (aether runes) a 1% price move changes profit by about 24%, you need that much gold up front every hour, and GE buy limits may cap the rate. Wilderness figures ignore the risk of being killed.</p>
     <p><b>Recurring</b> methods (farming runs, brewing and so on) are scaled to gp per hour of active play, the same as the wiki's effective profit. You can't play them back to back, so a "10 hour session" there means 10 hours spread over many runs. <b>Not viable</b> hides a method for you (missing requirements, gear, or just not for you). <span class="local-only">Your marks and filters are saved in <code>data/prefs.json</code> and kept when you regenerate the data.</span><span class="static-only" hidden>Your marks and filters are remembered in this browser only.</span> Data comes from the <a href="https://oldschool.runescape.wiki/w/Money_making_guide" target="_blank" rel="noopener">Old School RuneScape Wiki money making guide</a> and its prices at the time shown above. <b>List differs</b> marks rows where the main guide list shows a different profit than the guide page. This table uses the guide page.</p>
@@ -230,6 +238,7 @@ const DEFAULT_PREFS = {
   maxInput: "Infinity",
   skill: "",
   horizon: "10",
+  prices: "live",
   showNonViable: false,
   nonViable: {},
 };
@@ -243,7 +252,7 @@ let history = { dates: [], methods: {} };
 const COLS = [
   { key: "rank", label: "#", cls: "rank", sortable: false },
   { key: "name", label: "Method", cls: "left name" },
-  { key: "ev", label: "Wiki EV", sub: "gp/hr" },
+  { key: "ev", label: "Wiki EV", sub: "gp/hr", liveLabel: "EV", liveSub: "gp/hr · live GE", cls: "ev" },
   { key: "floor", label: "No-luck floor", sub: "gp/hr" },
   { key: "luck_share", label: "Luck share", sub: "of gross loot" },
   { key: "p10", label: "Bad luck", sub: "P10 gp/hr" },
@@ -323,6 +332,7 @@ function readControls() {
   prefs.skill = $("#skill").value;
   prefs.horizon = $("#horizon").value || prefs.horizon;
   prefs.showNonViable = $("#show-nonviable").checked;
+  prefs.prices = $("#prices").value;
 }
 
 function applyControls() {
@@ -334,6 +344,7 @@ function applyControls() {
   $("#min-ev").value = prefs.minEv;
   $("#max-input").value = prefs.maxInput;
   $("#show-nonviable").checked = prefs.showNonViable;
+  $("#prices").value = prefs.prices;
 }
 
 function visible() {
@@ -342,7 +353,7 @@ function visible() {
   const minEv = Number(prefs.minEv);
   const maxInput = Number(prefs.maxInput);
   const q = prefs.search.trim().toLowerCase();
-  return data.methods.filter((m) => !m.error
+  return methods().filter((m) => !m.error
     && (prefs.showNonViable || !isNonViable(m))
     && types.has(typeOf(m))
     && sections.has(m.section || "Hourly")
@@ -356,10 +367,12 @@ function visible() {
 
 function renderHead() {
   const { sort } = prefs;
+  const isLive = methods() !== data.methods;
   $("#head").innerHTML = COLS.map((c) => {
+    const label = isLive && c.liveLabel ? c.liveLabel : c.label, sub = isLive && c.liveSub ? c.liveSub : c.sub;
     const s = sort.key === c.key ? ` aria-sort="${sort.dir < 0 ? "descending" : "ascending"}"` : "";
     const arrow = sort.key === c.key ? (sort.dir < 0 ? " ▾" : " ▴") : "";
-    return `<th class="${c.cls || ""}" data-key="${c.key}"${c.sortable === false ? "" : ` tabindex="0"`}${s}>${c.label}${arrow}${c.sub ? `<small>${c.sub}</small>` : ""}</th>`;
+    return `<th class="${c.cls || ""}" data-key="${c.key}"${c.sortable === false ? "" : ` tabindex="0"`}${s}>${label}${arrow}${sub ? `<small>${sub}</small>` : ""}</th>`;
   }).join("");
 }
 
@@ -395,11 +408,11 @@ function render() {
       + (typeOf(m) !== "Combat" ? `<span class="tag">${typeOf(m)}</span>` : "")
       + (m.section && m.section !== "Hourly" ? `<span class="tag">${m.section === "Recurring" ? "Recurring" : "Untradeable"}</span>` : "")
       + (!m.members ? `<span class="tag">F2P</span>` : "")
-      + (m.mismatch ? `<span class="tag warn" title="The main list says ${(m.listed_gphr / 1e6).toFixed(2)}M/hr; the guide page itself works out to ${(m.ev / 1e6).toFixed(2)}M/hr. This table uses the guide page.">List differs</span>` : "");
+      + (m.mismatch ? `<span class="tag warn" title="The main list says ${(m.listed_gphr / 1e6).toFixed(2)}M/hr; the guide page itself works out to ${((m.wiki || m).ev / 1e6).toFixed(2)}M/hr. This table uses the guide page.">List differs</span>` : "");
     const main = `<tr class="method${nonViable ? " is-nv" : ""}" data-page="${esc(m.page)}" aria-expanded="${open.has(m.page)}">
       <td class="rank">${i + 1}</td>
       <td class="left name"><a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.name)}</a><span class="tags">${tags}</span></td>
-      <td>${gp(m.ev)}</td>
+      <td class="ev">${gp(m.ev)}${liveDelta(m)}</td>
       <td>${gp(m.floor)}</td>
       <td><span class="luck">${Math.round(m.luck_share * 100)}%<i><b style="width:${m.luck_share * 100}%"></b></i></span></td>
       <td>${gp(p10)}</td>
@@ -418,6 +431,96 @@ function render() {
     return main + (open.has(m.page) ? detail(m) : "");
   }).join("");
 }
+
+// Live repricing: each refresh stores every tradeable item's GE price (`px`); scale its wiki value by today's price over that one.
+const PRICE_API = "https://prices.runescape.wiki/api/v1/osrs";
+const LIVE_EVERY = 15 * 60 * 1000;
+let live = null;
+let liveMethods = null;
+const methods = () => (prefs.prices === "live" && liveMethods) || data.methods;
+
+// Must match mmg/prices.py price().
+function gePrice(day = {}, latest = {}) {
+  const mid = (...vs) => { vs = vs.filter(Boolean); return vs.length ? vs.reduce((a, b) => a + b) / vs.length : null; };
+  return mid(day.avgHighPrice, day.avgLowPrice) || mid(latest.high, latest.low);
+}
+
+async function loadLivePrices() {
+  if (!data?.prices_at) return;
+  try {
+    const [day, latest] = await Promise.all(["24h", "latest"].map(async (e) => {
+      const res = await fetch(`${PRICE_API}/${e}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return (await res.json()).data;
+    }));
+    const prices = new Map();
+    for (const k of new Set([...Object.keys(day), ...Object.keys(latest)])) {
+      const p = gePrice(day[k], latest[k]);
+      if (p) prices.set(+k, p);
+    }
+    live = { prices, at: new Date() };
+    liveMethods = data.methods.map((m) => reprice(m, prices));
+  } catch (e) {
+    live = { error: e.message || String(e) };
+    liveMethods = null;
+  }
+}
+
+function reprice(m, prices) {
+  if (m.error || !m.px || m.fixed == null) return m;
+  const delta = ([id, v, base]) => { const p = prices.get(id); return p && base ? v * (p / base - 1) : 0; };
+  let dIn = 0, dFixed = 0, dRandom = 0, dRare = 0;
+  for (const r of m.px.in) dIn += delta(r);
+  for (const r of m.px.out) {
+    const d = delta(r);
+    if (r[3] & 1) dRandom += d; else dFixed += d;
+    if (r[3] & 2) dRare += d;
+  }
+  const gross = m.gross + dFixed + dRandom, inputs = m.inputs + dIn, ev = gross - inputs, fixed = m.fixed + dFixed;
+  // Scale the luck-based part of each simulated percentile by how much its value moved.
+  const random = m.gross - m.fixed, k = random > 0 ? Math.max(0, (random + dRandom) / random) : 1;
+  const out = {
+    ...m, wiki: m, gross, inputs, ev, fixed,
+    floor: m.floor + dFixed + dRandom - dRare - dIn,
+    luck_share: gross > 0 ? Math.max(0, m.luck_share * m.gross + dRare) / gross : 0,
+    hours_to_10pct: m.hours_to_10pct != null && ev > 0 ? m.hours_to_10pct * k * k * (m.ev / ev) ** 2 : null,
+  };
+  for (const h of data.horizons || [1, 10, 50]) {
+    for (const q of ["p10", "p50"]) {
+      const key = `${q}_${h}h`;
+      out[key] = (m[key] - m.fixed + m.inputs) * k + fixed - inputs;
+    }
+  }
+  return out;
+}
+
+function liveDrops(m) {
+  if (!m.wiki || !live?.prices) return m.drops;
+  const base = new Map(m.px.out.map(([id, , p]) => [id, p]));
+  return m.drops.map((d) => {
+    const p = d.id != null && live.prices.get(d.id), b = base.get(d.id);
+    return p && b ? { ...d, unit: d.unit * p / b, value_hr: d.value_hr * p / b } : d;
+  }).sort((a, b) => b.value_hr - a.value_hr);
+}
+
+function liveDelta(m) {
+  if (!m.wiki) return "";
+  const w = m.wiki.ev, c = w ? (m.ev - w) / Math.abs(w) : 0;
+  if (Math.abs(c) < 0.005) return "";
+  const cls = c > 0 ? "up" : "down";
+  return `<small class="${cls}" title="Wiki ${(w / 1e6).toFixed(2)}M → live ${(m.ev / 1e6).toFixed(2)}M">${c > 0 ? "+" : ""}${(c * 100).toFixed(Math.abs(c) < 0.1 ? 1 : 0)}%</small>`;
+}
+
+function updateStamp() {
+  const t = (d) => d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  let txt = "Wiki data from " + t(new Date(data.generated_at));
+  if (!data.prices_at) txt += " · live GE prices after the next refresh";
+  else if (live?.prices) txt += ` · live GE prices ${live.at.toLocaleTimeString(undefined, { timeStyle: "short" })}`;
+  else if (live?.error) txt += " · live GE prices unavailable, showing wiki figures";
+  $("#stamp").textContent = txt;
+  $("#stamp").title = live?.error || "";
+}
+setInterval(async () => { if (data) { await loadLivePrices(); updateStamp(); render(); } }, LIVE_EVERY);
 
 const SERIES = [
   { key: "listed_gphr", label: "Main list", color: "var(--accent)", dash: "4 3" },
@@ -529,7 +632,7 @@ function hoverChart(plot, e) {
 }
 
 function detail(m) {
-  const rows = m.drops.slice(0, 15).map((d) => {
+  const rows = liveDrops(m).slice(0, 15).map((d) => {
     const chip = !d.random ? `<span class="chip fixed">every kill</span>` : d.rare ? `<span class="chip rare">luck</span>` : `<span class="chip common">common</span>`;
     return `<tr><td class="left">${esc(d.name)}</td><td>${qty(d.qty_hr)}/hr</td><td>× ${gp(d.unit)}</td><td>${gp(d.value_hr)}/hr</td><td class="left">${chip}</td></tr>`;
   }).join("");
@@ -539,7 +642,7 @@ function detail(m) {
   const nvNote = marked ? `<p class="stamp">Marked not viable on ${new Date(marked.at).toLocaleDateString()}</p>` : "";
   return `<tr class="detail"><td colspan="${COLS.length}">
     <table class="drops"><thead><tr><th class="left">Output</th><th>Rate</th><th>Unit</th><th>Value</th><th></th></tr></thead><tbody>${rows}</tbody></table>
-    ${more}<p class="stamp">Supplies ${gp(m.inputs)}/hr · ${esc(m.category)} · ${esc(m.intensity)} intensity</p>${nvNote}
+    ${more}${m.wiki ? `<p class="stamp">Live GE prices for ${m.px.in.length + m.px.out.length} tradeable items; untradeable items keep the wiki value. Wiki figures: EV ${gp(m.wiki.ev)}/hr, supplies ${gp(m.wiki.inputs)}/hr.</p>` : ""}<p class="stamp">Supplies ${gp(m.inputs)}/hr · ${esc(m.category)} · ${esc(m.intensity)} intensity</p>${nvNote}
     ${historyChart(m)}
   </td></tr>`;
 }
@@ -563,7 +666,11 @@ async function load() {
   $("#skill").value = skillCounts[prefs.skill] ? prefs.skill : "";
   const failed = data.methods.filter((m) => m.error);
   $("#count").title = failed.map((m) => `${m.name}: ${m.error}`).join("\n");
-  $("#stamp").textContent = "Wiki data from " + new Date(data.generated_at).toLocaleString();
+  liveMethods = null;
+  updateStamp();
+  render();
+  await loadLivePrices();
+  updateStamp();
   render();
 }
 

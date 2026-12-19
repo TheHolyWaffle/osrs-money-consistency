@@ -15,6 +15,8 @@ uv run mmg-refresh --until "Killing Vorkath (Dragon hunter lance)"   # only the 
 
 Results are written to `data/results.json`. Each full refresh also adds that day's wiki EV, main-list gp/hr and no-luck floor per method to `data/history.json` (a same-day refresh replaces the snapshot); the page charts it as the Trend column and in each method's detail row.
 
+Between refreshes the page reprices every method with live Grand Exchange prices. Each refresh stores the GE price of every tradeable input and output (from the [OSRS Wiki real-time prices API](https://prices.runescape.wiki), 24-hour average of buy and sell prices). In the browser the page fetches current prices from the same API and scales each item's wiki value by how much its price moved. EV, floor, luck share and inputs are exact; the simulated percentiles are adjusted, not re-simulated. Untradeable items, drop rates and kills per hour stay as the guide had them. The Prices filter switches back to the wiki figures.
+
 ```sh
 uv run mmg-backfill --weeks 53   # estimate the weeks before the first snapshot from GE price history
 ```
